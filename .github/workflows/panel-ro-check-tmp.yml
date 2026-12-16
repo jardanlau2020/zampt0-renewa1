@@ -222,6 +222,57 @@ jobs:
                       print("TEXT_HITS:", json.dumps(hits[:40], ensure_ascii=False))
                   except Exception as e:
                       print("text_err:", type(e).__name__)
+
+                  # 4) server detail page (read-only GET)
+                  sid = None
+                  try:
+                      jj = json.loads(res["text"] or "{}")
+                      svs = jj.get("servers") or []
+                      if svs:
+                          sid = svs[0].get("id")
+                  except Exception:
+                      pass
+                  if sid is not None:
+                      surl = f"https://dash.zampto.net/server?id={sid}"
+                      r2 = page.goto(surl, wait_until="domcontentloaded", timeout=60000)
+                      page.wait_for_timeout(6000)
+                      print("server_page_status:", r2.status if r2 else None)
+                      print("server_page_url:", page.url)
+                      print("server_page_title:", mask(page.title() or ""))
+                      try:
+                          info = page.evaluate("""() => {
+                              const all = Array.from(document.querySelectorAll('button, a, [role=button]'));
+                              const ren = all.filter(e => /renew/i.test((e.innerText||'') + ' ' + (e.getAttribute('aria-label')||'') + ' ' + (e.id||'')));
+                              return {
+                                renew_buttons: ren.map(e => ({tag: e.tagName, text: (e.innerText||'').trim().slice(0,60),
+                                    disabled: !!e.disabled, aria_disabled: e.getAttribute('aria-disabled'),
+                                    cls: String(e.className||'').slice(0,60), id: e.id})),
+                                turnstile: !!document.querySelector('.cf-turnstile, iframe[src*="challenges.cloudflare.com"], script[src*="challenges.cloudflare.com"]'),
+                                hcaptcha: !!document.querySelector('.h-captcha, iframe[src*="hcaptcha.com"], script[src*="hcaptcha.com"]'),
+                                all_buttons: all.map(e => (e.innerText||'').trim()).filter(Boolean).slice(0,80)
+                              };
+                          }""")
+                          print("SERVER_PAGE_INFO:", json.dumps(info, ensure_ascii=False))
+                      except Exception as e:
+                          print("server_page_info_err:", type(e).__name__)
+                      try:
+                          txt2 = page.evaluate("() => document.body.innerText")
+                          lines2 = [l.strip() for l in (txt2 or "").splitlines() if l.strip()]
+                          kw2 = re.compile(r"renew|expir|remain|day|hour|suspend|delete|status|到期|续期|剩余|天|小时", re.I)
+                          hits2 = [mask(l) for l in lines2 if kw2.search(l)]
+                          print("SERVER_PAGE_TEXT:", json.dumps(hits2[:60], ensure_ascii=False))
+                      except Exception as e:
+                          print("server_page_text_err:", type(e).__name__)
+                      try:
+                          html2 = page.content()
+                          print("HTML_FLAGS:", json.dumps({
+                              "has_Renew_word": bool(re.search(r"renew", html2, re.I)),
+                              "has_turnstile": "turnstile" in html2.lower(),
+                              "has_hcaptcha": "hcaptcha" in html2.lower(),
+                              "len": len(html2)
+                          }))
+                      except Exception as e:
+                          print("html_err:", type(e).__name__)
               b.close()
           print("DONE_RO_CHECK")
           PYEOF
